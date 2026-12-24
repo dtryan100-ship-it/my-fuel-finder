@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#102b46">
+<title>My Fuel Finder</title>
+
+<link rel="stylesheet"
+ href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+
+<style>
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: Arial, sans-serif;
+  background: #f1f4f7;
+  color: #172b3a;
+}
+
+header {
+  background: #102b46;
+  color: white;
+  padding: 20px;
+}
+
+header h1 { margin: 0 0 6px; font-size: 24px; }
+header p { margin: 0; color: #c5d5e4; font-size: 13px; }
+
+main {
+  max-width: 850px;
+  margin: auto;
+  padding: 15px;
+}
+
+.panel {
+  background: white;
+  padding: 16px;
+  border-radius: 12px;
+  margin-bottom: 14px;
+  box-shadow: 0 2px 7px #0000000c;
+}
+
+label {
+  display: block;
+  font-size: 13px;
+  font-weight: bold;
+  margin-bottom: 8px;
+}
+
+select, button {
+  width: 100%;
+  padding: 13px;
+  border-radius: 8px;
+  font-size: 15px;
+  border: 1px solid #ccd5de;
+  background: white;
+}
+
+button {
+  background: #147d52;
+  color: white;
+  border: 0;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+button:disabled { opacity: 0.6; }
+
+#map {
+  height: 330px;
+  border-radius: 10px;
+  z-index: 1;
+}
+
+.summary {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+  color: #566777;
+}
+
+.station {
+  padding: 13px 0;
+  border-bottom: 1px solid #e6ebef;
+}
+
+.station:last-child { border-bottom: 0; }
+
+.station strong { font-size: 15px; }
+.station small {
+  display: block;
+  color: #667786;
+  margin-top: 5px;
+  line-height: 1.5;
+}
+
+.price {
+  color: #147d52;
+  font-size: 12px;
+  font-weight: bold;
+}
+
+.status {
+  font-size: 13px;
+  color: #536879;
+  line-height: 1.5;
+}
+
+footer {
+  text-align: center;
+  font-size: 11px;
+  color: #73818d;
+  padding: 15px;
+}
+
+</style>
+</head>
+
+<body>
+
+<header>
+  <h1>⛽ My Fuel Finder</h1>
+  <p>Find petrol stations near your favourite locations</p>
+</header>
+
+<main>
+
+  <div class="panel">
+    <label for="location">SELECT SEARCH LOCATION</label>
+    <select id="location">
+      <option value="home">Grubbenvorst – Home</option>
+      <option value="germany">Kaldenkirchen – Shopping</option>
+    </select>
+
+    <p class="status">
+      Search radius: 10 km<br>
+      Fuel preference: Euro 95 / E10<br>
+      Countries: Netherlands and Germany
+    </p>
+
+    <button id="searchButton" onclick="findStations()">
+      Find nearby petrol stations
+    </button>
+    <p id="status" class="status">Ready to search.</p>
+  </div>
+
+  <div class="panel">
+    <div class="summary">
+      <strong>Petrol stations</strong>
+      <span id="stationCount">Not searched yet</span>
+    </div>
+    <br>
+    <div id="map"></div>
+  </div>
+
+  <div class="panel">
+    <strong>Nearby petrol stations</strong>
+    <p class="status">
+      Stations are initially sorted by distance.
+      Petrol prices will be added in a later version.
+    </p>
+    <div id="stationList">
+      Select a location and press Find nearby petrol stations.
+    </div>
+  </div>
+
+</main>
+
+<footer>
+  My Fuel Finder · Map data © OpenStreetMap contributors
+</footer>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+
+const locations = {
+  home: {
+    name: "Grubbenvorst",
+    lat: 51.4215,
+    lon: 6.1415
+  },
+  germany: {
+    name: "Kaldenkirchen",
+    lat: 51.3217,
+    lon: 6.1978
+  }
+};
+
+const radius = 10000;
+
+const map = L.map('map').setView(
+  [locations.home.lat, locations.home.lon], 12
+);
+
+L.tileLayer(
+  'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+  {
+    maxZoom: 19,
+    attribution: '&copy; OpenStreetMap contributors'
+  }
+).addTo(map);
+
+let markers = L.layerGroup().addTo(map);
+let radiusCircle = null;
+
+function distance(lat1, lon1, lat2, lon2) {
+  const R = 6371000;
+  const rad = x => x * Math.PI / 180;
+
+  const dLat = rad(lat2 - lat1);
+  const dLon = rad(lon2 - lon1);
+
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(rad(lat1)) *
+    Math.cos(rad(lat2)) *
+    Math.sin(dLon / 2) ** 2;
+
+  return 2 * R * Math.atan2(
+    Math.sqrt(a), Math.sqrt(1 - a)
+  );
+}
+
+function escapeHTML(value) {
+  return String(value || '').replace(/[&<>"']/g, c => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;'
+  })[c]);
+}
+
+async function findStations() {
+
+  const button = document.getElementById('searchButton');
+  const status = document.getElementById('status');
+  const list = document.getElementById('stationList');
+
+  button.disabled = true;
+  button.textContent = 'Searching...';
+
+  const selected = locations[
+    document.getElementById('location').value
+  ];
+
+  status.textContent =
+    'Searching within 10 km of ' + selected.name + '...';
+
+  list.textContent = 'Loading petrol stations...';
+
+  markers.clearLayers();
+
+  if (radiusCircle) map.removeLayer(radiusCircle);
+
+  map.setView([selected.lat, selected.lon], 12);
+
+  radiusCircle = L.circle(
+    [selected.lat, selected.lon],
+    {
+      radius: radius,
+      color: '#147d52',
+      fillColor: '#147d52',
+      fillOpacity: 0.06
+    }
+  ).addTo(map);
+
+  L.marker([selected.lat, selected.lon])
+    .addTo(markers)
+    .bindPopup('Search centre: ' + selected.name);
+
+  const query = `
+    [out:json][timeout:40];
+    (
+      node["amenity"="fuel"](around:${radius},${selected.lat},${selected.lon});
+      way["amenity"="fuel"](around:${radius},${selected.lat},${selected.lon});
+      relation["amenity"="fuel"](around:${radius},${selected.lat},${selected.lon});
+    );
+    out center tags;
+  `;
+
+  try {
+
+    const response = await fetch(
+      'https://overpass-api.de/api/interpreter?data=' +
+      encodeURIComponent(query)
+    );
+
+    if (!response.ok) {
+      throw new Error('Station service temporarily unavailable.');
+    }
+
+    const data = await response.json();
+
+    const stations = data.elements.map(item => {
+
+      const lat = item.lat ?? item.center?.lat;
+      const lon = item.lon ?? item.center?.lon;
+
+      if (lat == null || lon == null) return null;
+
+      const tags = item.tags || {};
+
+      return {
+        name: tags.name || tags.brand ||
+              tags.operator || 'Unnamed petrol station',
+        brand: tags.brand || tags.operator || '',
+        lat,
+        lon,
+        distance: distance(
+          selected.lat, selected.lon, lat, lon
+        )
+      };
+
+    }).filter(s => s && s.distance <= radius);
+
+    stations.sort((a, b) => a.distance - b.distance);
+
+    document.getElementById('stationCount').textContent =
+      stations.length + ' stations found';
+
+    if (stations.length === 0) {
+      list.textContent =
+        'No stations found. Try again later.';
+    } else {
+
+      list.innerHTML = '';
+
+      stations.forEach((s, index) => {
+
+        const marker = L.marker([s.lat, s.lon])
+          .addTo(markers)
+          .bindPopup(
+            '<strong>' + escapeHTML(s.name) +
+            '</strong><br>' +
+            (s.distance / 1000).toFixed(1) + ' km away'
+          );
+
+        const div = document.createElement('div');
+        div.className = 'station';
+
+        div.innerHTML = `
+          <strong>${index + 1}. ${escapeHTML(s.name)}</strong>
+          <small>
+            ${escapeHTML(s.brand)}<br>
+            Distance: ${(s.distance / 1000).toFixed(1)} km
+          </small>
+          <span class="price">Price data not connected yet</span>
+        `;
+
+        div.style.cursor = 'pointer';
+
+        div.onclick = () => {
+          map.setView([s.lat, s.lon], 16);
+          marker.openPopup();
+        };
+
+        list.appendChild(div);
+      });
+
+      const bounds = L.latLngBounds(
+        stations.map(s => [s.lat, s.lon])
+      );
+
+      bounds.extend([selected.lat, selected.lon]);
+      map.fitBounds(bounds, {padding: [20, 20]});
+    }
+
+    status.textContent =
+      'Search completed for ' + selected.name +
+      '. Last searched: ' + new Date().toLocaleTimeString();
+
+  } catch (error) {
+
+    status.textContent =
+      'Unable to retrieve stations: ' + error.message;
+
+    list.textContent =
+      'Please check your internet connection and try again.';
+
+  } finally {
+
+    button.disabled = false;
+    button.textContent = 'Find nearby petrol stations';
+
+  }
+}
+
+document.getElementById('location').addEventListener(
+  'change', findStations
+);
+
+</script>
+
+</body>
+</html>
