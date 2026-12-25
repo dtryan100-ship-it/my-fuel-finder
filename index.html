@@ -357,19 +357,21 @@ stations.forEach(station => {
   }
 
 });
-    stations.sort((a, b) => a.distance - b.distance);
+const pricedStations = stations.filter(s => s.price != null);
+
+pricedStations.sort((a, b) => a.price - b.price);
 
     document.getElementById('stationCount').textContent =
-      stations.length + ' stations found';
+      pricedStations.length + ' stations found';
 
-    if (stations.length === 0) {
+    if (pricedStations.length === 0) {
       list.textContent =
         'No stations found. Try again later.';
     } else {
 
       list.innerHTML = '';
 
-      stations.forEach((s, index) => {
+      pricedStations.forEach((s, index) => {
 
         const marker = L.marker([s.lat, s.lon])
           .addTo(markers)
@@ -406,7 +408,7 @@ stations.forEach(station => {
       });
 
       const bounds = L.latLngBounds(
-        stations.map(s => [s.lat, s.lon])
+        pricedstations.map(s => [s.lat, s.lon])
       );
 
       bounds.extend([selected.lat, selected.lon]);
