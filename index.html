@@ -189,7 +189,7 @@ const locations = {
     lon: 6.1978
   }
 };
-
+const MAKE_WEBHOOK_URL = "https://hook.eu1.make.com/5mwq69onk9qiw2x0r2c533blutlk2i5r";
 const radius = 10000;
 
 const map = L.map('map').setView(
@@ -295,6 +295,15 @@ async function findStations() {
     }
 
     const data = await response.json();
+   const fuelResponse = await fetch(
+  MAKE_WEBHOOK_URL + '?location=home'
+);
+
+if (!fuelResponse.ok) {
+  throw new Error('Unable to retrieve fuel prices.');
+}
+
+const fuelData = await fuelResponse.json();
 
     const stations = data.elements.map(item => {
 
@@ -317,7 +326,37 @@ async function findStations() {
       };
 
     }).filter(s => s && s.distance <= radius);
+// Match Tankerkönig prices to OpenStreetMap stations
+stations.forEach(station => {
 
+  let nearest = null;
+  let shortestDistance = Infinity;
+
+  (fuelData.stations || []).forEach(fuelStation => {
+
+    const d = distance(
+      station.lat,
+      station.lon,
+      fuelStation.lat,
+      fuelStation.lng
+    );
+
+    if (d < shortestDistance) {
+      shortestDistance = d;
+      nearest = fuelStation;
+    }
+
+  });
+
+  // Only match stations within 250 metres
+  if (nearest && shortestDistance <= 250) {
+    station.price = nearest.price;
+    station.fuelStationId = nearest.id;
+  } else {
+    station.price = null;
+  }
+
+});
     stations.sort((a, b) => a.distance - b.distance);
 
     document.getElementById('stationCount').textContent =
@@ -349,7 +388,11 @@ async function findStations() {
             ${escapeHTML(s.brand)}<br>
             Distance: ${(s.distance / 1000).toFixed(1)} km
           </small>
-          <span class="price">Price data not connected yet</span>
+          <span class="price">
+  ${s.price != null
+    ? 'E10: €' + Number(s.price).toFixed(3) + '/L'
+    : 'Price unavailable'}
+</span>
         `;
 
         div.style.cursor = 'pointer';
