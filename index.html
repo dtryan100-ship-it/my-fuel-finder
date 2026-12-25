@@ -390,10 +390,8 @@ pricedStations.sort((a, b) => a.price - b.price);
             ${escapeHTML(s.brand)}<br>
             Distance: ${(s.distance / 1000).toFixed(1)} km
           </small>
-          <span class="price">
-  ${s.price != null
-    ? 'E10: €' + Number(s.price).toFixed(3) + '/L'
-    : 'Price unavailable'}
+<span class="price">
+  E10: €${Number(s.price).toFixed(3)}/L
 </span>
         `;
 
@@ -408,7 +406,7 @@ pricedStations.sort((a, b) => a.price - b.price);
       });
 
       const bounds = L.latLngBounds(
-        pricedstations.map(s => [s.lat, s.lon])
+        pricedStations.map(s => [s.lat, s.lon])
       );
 
       bounds.extend([selected.lat, selected.lon]);
